@@ -186,24 +186,35 @@ META_LEAD_MARKERS = (
 _META_STOP_RE = re.compile(r"<h[1-4]\b|<hr\b|※", re.I)
 
 
+_META_SEG_RE = re.compile(r"(?:(?<=\n)|(?=<(?:p|div|ul|ol|li|h[1-6]|hr|blockquote|table|figure|section|aside)\b))", re.I)
+
+
 def strip_meta_summary(html: str) -> tuple[str, int]:
+    """작업 설명 문장이 든 블록부터 다음 소제목·<hr>·※ 전까지 지운다.
+    줄바꿈 없이 한 줄로 저장된 본문도 블록 태그 경계로 나눠 본다.
+    안전장치: 그 블록이 300자를 넘거나, 지울 분량이 본문의 30%를 넘으면 건드리지 않는다."""
     removed = 0
     while True:
         hit = None
-        for m in re.finditer(r"[^\n]+", html):
-            line = re.sub(r"<[^>]+>", " ", m.group(0))
-            if re.match(r"\s*<h[1-4]\b", m.group(0), re.I):
+        pos = 0
+        for seg in _META_SEG_RE.split(html):
+            seg_start, pos = pos, pos + len(seg)
+            if not seg.strip() or re.match(r"\s*<h[1-6]\b", seg, re.I):
                 continue  # 소제목은 기존 규칙(1단계)이 처리
-            if any(k in line for k in META_LEAD_MARKERS):
-                hit = m
+            text = re.sub(r"<[^>]+>", " ", seg)
+            if any(k in text for k in META_LEAD_MARKERS):
+                hit = (seg_start, pos, len(text.strip()))
                 break
         if not hit:
             return html, removed
-        start = hit.start()
-        stop = _META_STOP_RE.search(html, hit.end())
+        start, seg_end, text_len = hit
+        stop = _META_STOP_RE.search(html, seg_end)
         end = stop.start() if stop else len(html)
         if stop and stop.group(0) == "※":  # 면책 문구가 든 블록 시작점까지만
-            end = max(hit.end(), html.rfind("\n", 0, stop.start()) + 1)
+            end = max(seg_end, html.rfind("<p", seg_end, stop.start()), html.rfind("\n", 0, stop.start()) + 1)
+        if text_len > 300 or (end - start) > len(html) * 0.3:
+            print(f"  [메모 제거 보류] 지울 범위가 너무 큼 ({end - start}자) — 사람이 확인 필요", flush=True)
+            return html, removed
         html = html[:start].rstrip() + "\n\n" + html[end:].lstrip()
         removed += 1
 
