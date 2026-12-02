@@ -177,10 +177,44 @@ def strip_output_leak(html: str) -> tuple[str, int]:
     return html, removed
 
 
+# 모델이 본문을 다 쓴 뒤 "위 출력물에서 검색으로 확인한 근거들이 어떻게 반영되었는지 안내드립니다." 같은
+# 작업 설명을 붙이고, 그 아래에 요약 문단을 몇 개 더 다는 경우 (2026-12-02 기록법 글, 11-30 여름 글
+# "작성 완료 요약"). 이런 문장은 독자에게 쓴 글이 아니므로 그 문장부터 다음 소제목·구분선·면책 문구 전까지 지운다.
+META_LEAD_MARKERS = (
+    "출력물", "작성 완료", "반영되었는지", "반영했는지", "검색으로 확인한 근거", "검색 결과를 바탕으로 작성",
+)
+_META_STOP_RE = re.compile(r"<h[1-4]\b|<hr\b|※", re.I)
+
+
+def strip_meta_summary(html: str) -> tuple[str, int]:
+    removed = 0
+    while True:
+        hit = None
+        for m in re.finditer(r"[^\n]+", html):
+            line = re.sub(r"<[^>]+>", " ", m.group(0))
+            if re.match(r"\s*<h[1-4]\b", m.group(0), re.I):
+                continue  # 소제목은 기존 규칙(1단계)이 처리
+            if any(k in line for k in META_LEAD_MARKERS):
+                hit = m
+                break
+        if not hit:
+            return html, removed
+        start = hit.start()
+        stop = _META_STOP_RE.search(html, hit.end())
+        end = stop.start() if stop else len(html)
+        if stop and stop.group(0) == "※":  # 면책 문구가 든 블록 시작점까지만
+            end = max(hit.end(), html.rfind("\n", 0, stop.start()) + 1)
+        html = html[:start].rstrip() + "\n\n" + html[end:].lstrip()
+        removed += 1
+
+
 def strip_internal_notes(html: str) -> tuple[str, int]:
     """작업 메모 블록을 지운 본문과 지운 개수."""
     # 0) 두 번 출력된 글의 두 번째 벌
     html, removed = strip_output_leak(html)
+    # 0-1) 글 끝에 붙은 작업 설명 + 요약 문단
+    html, k0 = strip_meta_summary(html)
+    removed += k0
     # 1) 메모가 소제목이면 그 소제목부터 다음 같은 급 이상 소제목 전까지 통째로
     while True:
         hit = next((m for m in _HEADING_RE.finditer(html) if _has_note(m.group(2))), None)
