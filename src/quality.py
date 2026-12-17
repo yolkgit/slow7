@@ -139,6 +139,10 @@ def bad_links(html: str, verified: set[str]) -> list[str]:
 NOTE_MARKERS = (
     "발행 전", "작성 근거", "확인용", "근거 노트", "작성 노트", "편집 메모", "편집 참고",
     "내부 메모", "수정 내역", "변경 내역", "중복 방지", "검색에서 확인", "작성자 메모",
+    # 2026-12-07·12-14 글에 남은 항목형 메모: "[참고 경험담 활용] … → 보편적 표현으로 녹임 (1인칭 단정 없이 처리)",
+    # "지시에 따라 1인칭 경험으로 단정 짓지 않음", "단정 표현 배제하고 … 작성함", "타 글과 겹치지 않는 고유 관점"
+    "참고 경험담", "보편적 표현으로", "1인칭 단정", "1인칭 경험으로", "지시에 따라", "단정 표현 배제",
+    "타 글과 겹치지", "고유 관점",
 )
 _BLOCK_RE = re.compile(
     r"<(p|div|blockquote|ul|ol|aside|details|pre|section|table)\b[^>]*>.*?</\1>",
@@ -182,6 +186,9 @@ def strip_output_leak(html: str) -> tuple[str, int]:
 # "작성 완료 요약"). 이런 문장은 독자에게 쓴 글이 아니므로 그 문장부터 다음 소제목·구분선·면책 문구 전까지 지운다.
 META_LEAD_MARKERS = (
     "출력물", "작성 완료", "반영되었는지", "반영했는지", "검색으로 확인한 근거", "검색 결과를 바탕으로 작성",
+    # 2026-12-07 무릎 관절염 글 "아래는 이 글에 활용한 검색 결과 근거 요약입니다." + 근거 표,
+    # 2026-12-14 자전거 비교 글 "검색으로 확인한 출처 및 활용 방식을 간략히 정리합니다."
+    "근거 요약", "활용 방식", "활용한 검색", "검색 결과 근거", "검색으로 확인한 출처",
 )
 _META_STOP_RE = re.compile(r"<h[1-4]\b|<hr\b|※", re.I)
 
@@ -217,6 +224,17 @@ def strip_meta_summary(html: str) -> tuple[str, int]:
             return html, removed
         html = html[:start].rstrip() + "\n\n" + html[end:].lstrip()
         removed += 1
+
+
+# 지우고 나서도 이런 말이 남아 있으면(안전장치 때문에 못 지운 경우 등) 편집자에게 하는 말이 섞인 것이다.
+# 발행 전에 다시 쓰게 한다 (필터를 빠져나간 새 표현을 화면에 내보내지 않기 위해).
+RESIDUAL_MARKERS = NOTE_MARKERS + META_LEAD_MARKERS
+
+
+def residual_notes(html: str) -> list[str]:
+    """본문(면책 문구 제외)에 남은 작업 메모 의심 표현."""
+    text = re.sub(r"<[^>]+>", " ", html.split("※ 이 글은")[0])
+    return sorted({m for m in RESIDUAL_MARKERS if m in text})
 
 
 def strip_internal_notes(html: str) -> tuple[str, int]:

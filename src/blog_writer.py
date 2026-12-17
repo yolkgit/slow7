@@ -70,6 +70,7 @@ BLOG_SYSTEM = """너는 슬로우조깅 정보 블로그 "슬로우7"의 메인 
 - 거짓 정보, 과장된 효능, 없는 연구 인용 (가짜 출처 절대 금지)
 - 광고 문구 (제휴는 나중에 사람이 직접 삽입). 외부 링크는 아래 품질 규칙의 출처·인용에만 쓴다
 - 작성 근거 노트, 발행 전 확인용 메모, 편집 메모 등 독자가 아닌 편집자에게 하는 말. 본문에는 독자가 읽을 내용만 쓴다
+- 검색 결과·출처를 어떻게 활용했는지, 경험담을 어떻게 처리했는지, 지시를 어떻게 따랐는지 설명하는 문장·표·목록 (예: "아래는 이 글에 활용한 검색 결과 근거 요약입니다", "검색으로 확인한 출처 및 활용 방식", "1인칭 단정 없이 처리"). 출처는 <h2>참고 자료</h2> 목록의 링크로만 밝힌다
 
 """ + quality.QUALITY_RULES + """
 
@@ -207,22 +208,33 @@ def write_blog_post(topic: Topic, recent_titles: list[str]) -> dict:
     )
     # web_search 로 출처를 찾게 하고, 본문 링크가 검색 결과에 실제로 있던 주소인지 확인한다.
     # 지어낸 링크가 나오면 한 번 다시 쓰게 하고, 그래도 안 되면 발행하지 않는다.
+    # 작업 메모를 지운 뒤에도 메모 표현이 남으면(필터 안전장치에 걸린 경우 등) 한 번 다시 쓰게 한다.
     for attempt in range(2):
         raw, verified = quality.generate_with_search(BLOG_SYSTEM, user_msg)
         data, content_html = _parse_meta_and_content(raw)
         bad = quality.bad_links(content_html, verified)
-        if not bad:
+        content_html, n_notes = quality.strip_internal_notes(content_html)
+        if n_notes:
+            print(f"[quality] 본문에 남은 작업 메모 {n_notes}개 제거")
+        leftover = quality.residual_notes(content_html)
+        if not bad and not leftover:
             break
-        print(f"[quality] 검증 실패 링크 {len(bad)}개 — 다시 작성: {bad}")
-        user_msg += (
-            "\n\n[이전 시도에서 거절된 링크 — 검색 결과에 없거나 열리지 않음. 다시는 쓰지 마라]\n"
-            + "\n".join(f"- {b}" for b in bad)
-        )
+        if bad:
+            print(f"[quality] 검증 실패 링크 {len(bad)}개 — 다시 작성: {bad}")
+            user_msg += (
+                "\n\n[이전 시도에서 거절된 링크 — 검색 결과에 없거나 열리지 않음. 다시는 쓰지 마라]\n"
+                + "\n".join(f"- {b}" for b in bad)
+            )
+        if leftover:
+            print(f"[quality] 작업 메모 표현이 남음 — 다시 작성: {leftover}")
+            user_msg += (
+                "\n\n[이전 시도 거절 — 본문에 편집자용 설명(검색·출처 활용 방식, 경험담 처리 방식 등)이 들어 있었다. "
+                "독자가 읽을 글만 써라]"
+            )
     else:
-        raise ValueError(f"출처 링크 검증 실패: {bad}")
-    content_html, n_notes = quality.strip_internal_notes(content_html)
-    if n_notes:
-        print(f"[quality] 본문에 남은 작업 메모 {n_notes}개 제거")
+        if bad:
+            raise ValueError(f"출처 링크 검증 실패: {bad}")
+        raise ValueError(f"작업 메모 표현이 남음 — 발행하지 않음: {leftover}")
     if quality.CONTENT_MARKER in content_html or "```" in content_html:
         raise ValueError("본문에 출력 형식 찌꺼기(===CONTENT===·```)가 남음 — 발행하지 않음")
     data["content_html"] = content_html
