@@ -211,11 +211,11 @@ function slow7_push_frontend()
     ?>
 <div class="s7p" id="s7p" hidden>
   <div class="s7p__body">
-    <strong class="s7p__title">새 글 나오면 알려줄까?</strong>
-    <p class="s7p__desc">슬로우조깅 글이 올라올 때만 딱 알림 보낼게. 광고는 안 보낸다. 언제든 끌 수 있어.</p>
+    <strong class="s7p__title">새 글 알림을 받으시겠어요?</strong>
+    <p class="s7p__desc">슬로우조깅 글이 올라올 때만 알림을 보내 드립니다. 광고는 보내지 않으며 언제든 끌 수 있습니다.</p>
   </div>
   <div class="s7p__actions">
-    <button type="button" class="s7p__no" id="s7pNo">괜찮아</button>
+    <button type="button" class="s7p__no" id="s7pNo">괜찮습니다</button>
     <button type="button" class="s7p__yes" id="s7pYes">알림 받기</button>
   </div>
 </div>

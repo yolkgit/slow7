@@ -71,7 +71,9 @@ function slow7_retention_blocks($content)
         ]);
     }
 
-    if ($related) {
+    // 발행 봇이 본문에 이미 '함께 읽으면 좋은 글' 목록을 넣은 글이면 같은 제목 블록을 두 번 보이지 않는다
+    $has_related = strpos($content, '함께 읽으면 좋은 글') !== false;
+    if ($related && !$has_related) {
         $out .= '<section class="s7r-related"><h2 class="s7r-h">함께 읽으면 좋은 글</h2><ul class="s7r-related__list">';
         foreach ($related as $p) {
             $thumb = get_the_post_thumbnail_url($p, 'medium');
@@ -89,9 +91,9 @@ function slow7_retention_blocks($content)
     $tracker = get_page_by_path('tracker');
     if ($tracker) {
         $out .= '<aside class="s7r-cta"><div class="s7r-cta__body">'
-            . '<strong class="s7r-cta__title">오늘 달린 거, 기록해두자!</strong>'
-            . '<p class="s7r-cta__desc">슬로우조깅은 꾸준함이 전부다. 연속 며칠째인지 눈으로 보이면 확실히 덜 빠진다. '
-            . '기록은 네 브라우저에만 저장되니까 가입도, 로그인도 필요 없어.</p></div>'
+            . '<strong class="s7r-cta__title">오늘 달린 기록을 남겨 보세요</strong>'
+            . '<p class="s7r-cta__desc">슬로우조깅은 꾸준함이 가장 중요합니다. 며칠째 이어 가고 있는지 눈으로 보이면 덜 빠지게 됩니다. '
+            . '기록은 사용하시는 브라우저에만 저장되므로 가입이나 로그인이 필요 없습니다.</p></div>'
             . '<a class="s7r-cta__btn" href="' . esc_url(get_permalink($tracker)) . '">기록장 열기</a></aside>';
     }
 
