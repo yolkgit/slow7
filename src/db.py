@@ -307,6 +307,13 @@ def oldest_pending_review() -> dict | None:
     return dict(row) if row else None
 
 
+def last_blog_post_at() -> int:
+    """마지막으로 블로그 글을 생성한 시각(유닉스 초). 없으면 0."""
+    with conn() as c:
+        row = c.execute("SELECT MAX(created_at) AS t FROM posts WHERE slot='blog'").fetchone()
+    return int(row["t"] or 0) if row else 0
+
+
 def pending_review_count() -> int:
     with conn() as c:
         row = c.execute("SELECT COUNT(*) AS n FROM review_queue WHERE status='pending'").fetchone()

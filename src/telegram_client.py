@@ -54,6 +54,20 @@ def get_updates(offset: int | None = None, timeout: int = 0) -> list[dict]:
     return data.get("result", [])
 
 
+def download_file(file_id: str, dest) -> None:
+    """텔레그램으로 받은 사진을 파일로 저장."""
+    resp = requests.get(_api("getFile"), params={"file_id": file_id}, timeout=30)
+    data = resp.json()
+    if not data.get("ok"):
+        raise TelegramError(f"getFile 실패: {data}")
+    path = data["result"]["file_path"]
+    url = f"https://api.telegram.org/file/bot{config.TELEGRAM_BOT_TOKEN}/{path}"
+    r = requests.get(url, timeout=60)
+    r.raise_for_status()
+    with open(dest, "wb") as f:
+        f.write(r.content)
+
+
 def get_me() -> dict:
     resp = requests.get(_api("getMe"), timeout=30)
     data = resp.json()

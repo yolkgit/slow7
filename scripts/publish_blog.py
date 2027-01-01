@@ -99,6 +99,28 @@ def main(topic_key: str | None = None) -> int:
         return 2
 
     db.init()
+
+    # 발행 주기 제한 — 양보다 운영자 기록이 들어간 글 한 편이 낫다 (2027-01 결정: 주 1회)
+    if not topic_key:
+        if config.REVIEW_MODE and db.pending_review_count() > 0:
+            print("[blog] 검수(기록 대기) 중인 글이 있어 새 글을 만들지 않음")
+            waiting = db.oldest_pending_review()
+            try:
+                from src import telegram_client
+                telegram_client.send_message(
+                    f"⏳ 아직 발행 안 된 글이 있어 새 글은 쉬어요.\n<b>{waiting['title']}</b>\n"
+                    f"사진이나 \"기록: …\"을 보낸 뒤 <b>발행</b>, 안 쓸 글이면 <b>건너뛰기</b>."
+                )
+            except Exception as e:
+                print(f"[blog] 텔레그램 알림 실패: {e}")
+            return 0
+        if config.MIN_DAYS_BETWEEN_POSTS > 0:
+            gap = time.time() - db.last_blog_post_at()
+            if gap < config.MIN_DAYS_BETWEEN_POSTS * 86400:
+                print(f"[blog] 마지막 글 생성 후 {gap / 86400:.1f}일 — "
+                      f"{config.MIN_DAYS_BETWEEN_POSTS}일이 안 돼 건너뜀")
+                return 0
+
     # 블로그로 이미 쓴 토픽(과 사실상 같은 토픽)은 다시 쓰지 않는다
     exclude = topics.covered_keys(db.blog_topic_keys())
 
@@ -275,7 +297,11 @@ def _notify_telegram(post: dict, link: str, wp_id) -> None:
             f"🏷 {' '.join('#'+t for t in post.get('tags', [])[:5])}\n"
             f"🔗 <a href=\"{link}\">미리보기</a>\n\n"
             f"━━━━━━━━━━\n"
-            f"✅ 좋으면 <b>발행</b> 이라고 답장\n"
+            + (f"📸 <b>먼저 운영자 기록을 보내주세요</b> — 러닝앱 캡처나 직접 찍은 사진에 "
+               f"한 줄 소감을 설명으로 달아 보내거나, \"기록: 오늘 30분, 심박 125…\"처럼 글로 보내면 "
+               f"본문 위쪽에 '운영자 기록'으로 들어가요.\n"
+               if config.OWNER_RECORD_REQUIRED else "")
+            + f"✅ 좋으면 <b>발행</b> 이라고 답장\n"
             f"✏️ 고칠 게 있으면 수정 내용을 그대로 답장\n"
             f"   (예: \"마지막 문단 더 짧게\", \"제목 더 자극적으로\")"
         )

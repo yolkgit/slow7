@@ -68,6 +68,10 @@ ATTACH_CARD_IMAGE = _bool("ATTACH_CARD_IMAGE", True)
 AUTO_REPLY_ENABLED = _bool("AUTO_REPLY_ENABLED", True)
 # 검수 모드: true면 생성 후 draft+텔레그램 알림, 사용자 '발행' 응답 시 공개
 REVIEW_MODE = _bool("REVIEW_MODE", True)
+# 운영자 실제 기록(사진·한 줄 소감)이 붙어야만 발행 (2027-01 구글 유입 대책: AI 일반 정보글만으로는 순위가 안 난다)
+OWNER_RECORD_REQUIRED = _bool("OWNER_RECORD_REQUIRED", True)
+# 새 글 생성 최소 간격(일). cron 이 더 자주 돌아도 이 간격 안이면 건너뛴다. 0이면 끔.
+MIN_DAYS_BETWEEN_POSTS = int(os.getenv("MIN_DAYS_BETWEEN_POSTS", "7") or 0)
 DRY_RUN = _bool("DRY_RUN", False)
 
 BRAND_NAME = "슬로우7"
