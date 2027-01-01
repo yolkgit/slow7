@@ -30,6 +30,8 @@ FONT_CANDIDATES: list[str] = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    # 그 밖의 리눅스 (한글 글리프 포함)
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     # Windows 로컬 테스트용
     "C:/Windows/Fonts/malgunbd.ttf",
     "C:/Windows/Fonts/malgun.ttf",
