@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src import blog_writer, card_generator, config, db, image_search, topics, wordpress_client
+from src import blog_writer, card_generator, config, db, motion, topics, wordpress_client
 
 
 def _insert_before_disclaimer(content_html: str, html_block: str) -> str:
@@ -157,17 +158,30 @@ def main(topic_key: str | None = None) -> int:
                 print(f"[blog] 텔레그램 알림 실패: {e}")
             return 0
 
+        # 철이 아닌 주제는 뺀다 (12월에 여름 더위 글이 나가면 자동 발행 티가 난다)
+        month = datetime.now().month
+        seasonal_ok = [t for t in candidates if topics.in_season(t.key, month)]
+        candidates = seasonal_ok or candidates
+
         # 최근 3개 글의 주제군을 피해서 같은 군 연달아 방지
         recent_keys = db.recent_topic_keys(limit=3)
         recent_clusters = {topics.topic_cluster(k) for k in recent_keys}
         fresh = [t for t in candidates if topics.topic_cluster(t.key) not in recent_clusters]
         pool = fresh if fresh else candidates  # 다 걸리면 원래 후보로
 
-        if scores:
-            weights = [scores.get(t.key, 0) + 1.0 for t in pool]
-            topic = random.choices(pool, weights=weights, k=1)[0]
-        else:
-            topic = random.choice(pool)
+        # 제철 주제·요즘 러닝 뉴스에 나오는 주제를 더 자주 고른다
+        try:
+            from src import trends
+            headlines = [i.text for i in trends.news_rss(max_items=30)]
+        except Exception as e:
+            print(f"[blog] 뉴스 수집 실패(무시): {e}")
+            headlines = []
+        weights = [
+            (scores.get(t.key, 0) + 1.0) * topics.timely_weight(t, month, headlines)
+            for t in pool
+        ]
+        topic = random.choices(pool, weights=weights, k=1)[0]
+        print(f"[blog] 후보 {len(pool)}개, 뉴스 제목 {len(headlines)}건 참고")
 
     level = topics.topic_level(topic)
     print(f"[blog] 토픽: {topic.key} ({topic.title}) [난이도: {level}]")
@@ -180,30 +194,28 @@ def main(topic_key: str | None = None) -> int:
     print(f"[blog] 메타: {post['meta_description']}")
     print(f"[blog] 태그: {post['tags']}")
 
-    # 본문 이미지 (Pexels) — 첫 H2 뒤에 삽입
+    # 본문 모션그래픽 — 스톡 사진 대신 글의 표·소제목으로 만든 움직이는 그림을 첫 H2 뒤에 삽입
     try:
-        photo = image_search.search_and_download(topic.title, post.get("tags", []))
-        if photo:
-            img_id = wordpress_client.upload_media(photo["path"], alt_text=photo["alt"])
+        made = motion.make_for_post(
+            post["title"], post["content_html"],
+            config.MEDIA_DIR / f"motion_{int(time.time())}_{topic.key}.webp",
+        )
+        if made:
+            path, alt = made
+            img_id = wordpress_client.upload_media(path, alt_text=alt)
             src = wordpress_client.media_url(img_id) if img_id else ""
             if src:
-                caption = (
-                    f'<figure><img src="{src}" alt="{photo["alt"]}" '
-                    f'style="max-width:100%;height:auto;border-radius:8px;">'
-                    f'<figcaption style="font-size:0.75em;color:#aaa;text-align:center;">'
-                    f'Photo by <a href="{photo["photographer_url"]}" rel="nofollow" target="_blank">'
-                    f'{photo["photographer"]}</a> on Pexels</figcaption></figure>'
-                )
-                post["content_html"] = _insert_after_first_h2(post["content_html"], caption)
-                print(f"[blog] 본문 이미지 삽입 (Pexels: {photo['query']})")
+                post["content_html"] = _insert_after_first_h2(
+                    post["content_html"], motion.figure_html(src, alt))
+                print("[blog] 본문 모션그래픽 삽입")
             try:
-                photo["path"].unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
             except Exception:
                 pass
         else:
-            print("[blog] Pexels 미설정/결과없음 → 본문 이미지 생략")
+            print("[blog] 그릴 내용(표·소제목)이 없어 모션그래픽 생략")
     except Exception as e:
-        print(f"[blog] 본문 이미지 실패(무시): {e}")
+        print(f"[blog] 모션그래픽 실패(무시): {e}")
 
     # 연재 진행 상황 + 다음 편 예고 (본문 맨 앞 — 시리즈임을 바로 알려야 한다)
     series_html = _build_series_html(topic)

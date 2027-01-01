@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 
 
@@ -185,6 +186,63 @@ PLAN: list[Topic] = [
 ]
 
 
+# 계절·시기 주제 — 그 시기에 실제로 검색이 늘어나는 질문들. 블로그 전용(SNS 풀에는 넣지 않는다).
+SEASONAL: list[Topic] = [
+    Topic("w_new_year", "morning", "새해 달리기 결심, 첫 2주 넘기는 법", "1월에 시작한 사람이 2주 안에 그만두는 이유와 횟수·시간 기준", _BASE_TAGS + ("#새해결심", "#러닝입문"), level="초급"),
+    Topic("w_cold_wave", "noon", "영하 날씨에 달려도 될까", "기온·체감온도별로 나가도 되는 날과 쉬어야 하는 날, 호흡기·심혈관 주의점", _BASE_TAGS + ("#한파", "#겨울러닝"), level="초급"),
+    Topic("w_icy_road", "noon", "눈 온 뒤 빙판길 달리기", "미끄러운 길에서 보폭·코스·신발 고르기와 실내로 바꿀 기준", _BASE_TAGS + ("#빙판길", "#겨울러닝"), level="초급"),
+    Topic("w_holiday_restart", "morning", "명절 연휴 뒤 다시 달리기", "며칠 쉬고 많이 먹은 뒤 첫 주를 어떻게 잡을지", _BASE_TAGS + ("#명절", "#운동재개"), level="초급"),
+    Topic("sp_first_10k", "evening", "봄 10km 대회 처음 나가기", "대회 8주 전부터 주차별로 늘리는 법과 대회 당일 페이스", _BASE_TAGS + ("#10km", "#마라톤대회"), level="중급"),
+    Topic("sp_dust_pollen", "noon", "황사·꽃가루 심한 날 달리기", "미세먼지·황사·꽃가루 수치별 실외 운동 기준과 마스크", _BASE_TAGS + ("#황사", "#꽃가루"), level="초급"),
+    Topic("sp_evening_light", "morning", "해가 길어지는 봄, 퇴근 후 달리기 시작하기", "일몰 시각에 맞춘 시간대와 옷차림, 일교차 대처", _BASE_TAGS + ("#봄러닝", "#퇴근후운동"), level="초급"),
+    Topic("su_rainy_season", "noon", "장마철 달리기", "비 오는 날 나가도 되는 조건, 젖은 신발 관리, 실내 대체", _BASE_TAGS + ("#장마", "#우중러닝"), level="초급"),
+    Topic("su_tropical_night", "noon", "열대야에 달려도 될까", "밤 기온·습도 기준과 새벽·실내로 옮기는 판단", _BASE_TAGS + ("#열대야", "#여름운동"), level="중급"),
+    Topic("au_race_season", "evening", "가을 마라톤 시즌, 5km·10km 처음 신청하기", "대회 고르는 법과 신청 전 확인할 체력 기준", _BASE_TAGS + ("#가을마라톤", "#마라톤대회"), level="중급"),
+    Topic("au_temp_gap", "noon", "일교차 큰 환절기 달리기 옷차림", "아침·저녁 기온 차에 맞춘 겹쳐 입기와 감기 예방", _BASE_TAGS + ("#환절기", "#러닝복"), level="초급"),
+]
+
+# 토픽 키 → 어울리는 달. 여기 없는 토픽은 1년 내내 쓴다.
+# 제철이 아닌 글(12월의 여름 더위 글)이 나가면 자동 발행 티가 나므로 철이 아니면 후보에서 뺀다.
+SEASON_MONTHS: dict[str, tuple[int, ...]] = {
+    "w_new_year": (1, 2),
+    "w_cold_wave": (12, 1, 2),
+    "w_icy_road": (12, 1, 2),
+    "w_holiday_restart": (1, 2, 9, 10),
+    "n_winter_layers": (11, 12, 1, 2),
+    "sp_first_10k": (2, 3, 4),
+    "sp_dust_pollen": (3, 4, 5),
+    "n_fine_dust": (12, 1, 2, 3, 4, 5),
+    "sp_evening_light": (3, 4),
+    "su_rainy_season": (6, 7),
+    "m_rainy_day": (6, 7, 8, 9),
+    "n_summer_heat": (6, 7, 8),
+    "su_tropical_night": (7, 8),
+    "au_race_season": (8, 9, 10),
+    "au_temp_gap": (9, 10, 11, 3, 4),
+    "e_immune": (10, 11, 12, 1, 2, 3),
+}
+
+
+def in_season(key: str, month: int) -> bool:
+    months = SEASON_MONTHS.get(key)
+    return months is None or month in months
+
+
+def timely_weight(t: Topic, month: int, headlines: list[str] | None = None) -> float:
+    """제철 주제와 요즘 뉴스에 나오는 주제에 가중치를 준다 (기본 1.0)."""
+    w = 1.0
+    if t.key in SEASON_MONTHS and month in SEASON_MONTHS[t.key]:
+        w *= 4.0
+    if headlines:
+        words = {x for x in re.split(r"[^0-9A-Za-z가-힣]+", t.title) if len(x) >= 2}
+        words |= {h.lstrip("#") for h in t.hashtags if h not in _BASE_TAGS}
+        words -= {"슬로우조깅", "달리기", "러닝", "운동", "방법", "시작하기"}
+        hits = sum(1 for h in headlines if any(x in h for x in words))
+        if hits:
+            w *= 1.0 + min(hits, 3)
+    return w
+
+
 _ALL = {"morning": MORNING, "noon": NOON, "evening": EVENING}
 
 
@@ -223,7 +281,7 @@ def pick(
 
 
 def all_topics() -> list[Topic]:
-    return MORNING + NOON + EVENING + COMPARISON + PLAN + SERIES
+    return MORNING + NOON + EVENING + COMPARISON + PLAN + SEASONAL + SERIES
 
 
 def sns_topics() -> list[Topic]:
